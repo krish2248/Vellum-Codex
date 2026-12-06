@@ -1,0 +1,48 @@
+---
+import '../kit/arcade.css';
+import '../styles/site.css';
+import { url } from '../lib/books';
+interface Props { title: string; description: string; active?: string; theme?: string }
+const { title, description, active, theme } = Astro.props;
+const nav = [['', 'Library'], ['stats/', 'Stats'], ['import/', 'Your shelf'], ['movies/', 'Movies']];
+---
+<!doctype html>
+<html lang="en" data-theme={theme ?? 'vellum'}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#efe4cc" />
+    <link rel="icon" href={url('favicon.svg')} type="image/svg+xml" />
+    <link rel="preconnect" href="https://covers.openlibrary.org" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <script is:inline>
+      // Cross-document view transitions reject their promises when a navigation interrupts them; that's expected, not an error.
+      const quiet = (e) => { const vt = e.viewTransition; if (vt) { vt.ready.catch(() => {}); vt.finished.catch(() => {}); vt.updateCallbackDone?.catch(() => {}); } };
+      addEventListener('pagereveal', quiet);
+      addEventListener('pageswap', quiet);
+    </script>
+    <script is:inline define:vars={{ forced: theme ?? null }}>try{if(forced){document.documentElement.dataset.forced='1'}else{var t=JSON.parse(localStorage.getItem('vellum:theme')||'null');if(t)document.documentElement.dataset.theme=t}}catch(e){}</script>
+  </head>
+  <body>
+    <div id="app">
+      <nav class="site-nav" aria-label="Sections">
+        <a class="logo" href={url('')}>Vellum <em>Codex</em></a>
+        {nav.map(([href, label]) => <a href={url(href)} aria-current={active === label ? 'page' : undefined}>{label}</a>)}
+      </nav>
+      <main id="main"><slot /></main>
+      <footer class="foot">
+        <span>A reading life, catalogued by <a href="https://github.com/krish2248">Krish Soni</a></span>
+        <a href="https://github.com/krish2248/Vellum-Codex">Source</a>
+        <span>Book data and covers: <a href="https://openlibrary.org/">Open Library</a></span>
+      </footer>
+    </div>
+    <script>
+      import { mountHubBar, initTheme } from '../kit/kit';
+      if (!document.documentElement.dataset.forced) initTheme('vellum', 'vellum');
+      mountHubBar(document.getElementById('app')!, { gameId: 'vellum', title: 'Vellum Codex', extraThemes: [{ id: 'vellum', label: 'Vellum' }, { id: 'midnight', label: 'Midnight library' }, { id: 'cinema', label: 'Cinema' }] });
+    </script>
+  </body>
+</html>

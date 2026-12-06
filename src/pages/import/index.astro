@@ -1,0 +1,142 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Your shelf — turn a Goodreads or Letterboxd export into stats" description="Drop your Goodreads or Letterboxd CSV export and get an instant shelf, reading stats, a yearly challenge and a shareable year-in-review card. Nothing leaves your browser." active="Your shelf">
+  <h1>Your shelf</h1>
+  <p class="lede">Drop your <b>Goodreads</b> export (My Books → Import and export → Export library) or your <b>Letterboxd</b> export (Settings → Data → Export: <code>diary.csv</code>, <code>ratings.csv</code> or <code>watched.csv</code>). Everything is processed in this browser — nothing is uploaded.</p>
+  <label class="card drop" id="drop">
+    <b>Drop a CSV here</b> or click to choose a file
+    <input type="file" id="file" accept=".csv,text/csv" hidden />
+  </label>
+  <p class="row"><button class="btn btn-sm" id="sample">Try it with a small sample</button><button class="btn btn-sm btn-ghost" id="clear" hidden>Forget my data</button></p>
+  <section id="out"></section>
+  <script>
+    import { store, toast } from '../../kit/kit';
+    type Item = { kind: 'book' | 'film'; title: string; creator: string; year: number | null; rating: number | null; pages: number | null; date: string | null };
+    const out = document.getElementById('out')!;
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+    function parseCSV(text: string): string[][] {
+      const rows: string[][] = [];
+      let row: string[] = [], field = '', q = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (q) {
+          if (c === '"' && text[i + 1] === '"') { field += '"'; i++; } else if (c === '"') q = false; else field += c;
+        } else if (c === '"') q = true;
+        else if (c === ',') { row.push(field); field = ''; }
+        else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(field); rows.push(row); row = []; field = ''; }
+        else field += c;
+      }
+      if (field || row.length) { row.push(field); rows.push(row); }
+      return rows.filter((r) => r.some((x) => x.trim()));
+    }
+
+    function toItems(text: string): Item[] {
+      const [head, ...rows] = parseCSV(text.replace(/^\uFEFF/, ''));
+      const h = head.map((x) => x.trim());
+      const col = (name: string) => h.indexOf(name);
+      if (col('Exclusive Shelf') >= 0 || col('Author') >= 0) {
+        const [t, a, r, p, y, oy, d, s] = ['Title', 'Author', 'My Rating', 'Number of Pages', 'Year Published', 'Original Publication Year', 'Date Read', 'Exclusive Shelf'].map(col);
+        return rows.filter((x) => s < 0 || x[s] === 'read').map((x) => ({ kind: 'book', title: x[t], creator: x[a], year: Number(x[oy] || x[y]) || null, rating: Number(x[r]) || null, pages: Number(x[p]) || null, date: x[d] ? x[d].replace(/\//g, '-') : null }));
+      }
+      if (col('Name') >= 0 && col('Letterboxd URI') >= 0) {
+        const [n, y, r, wd, d] = ['Name', 'Year', 'Rating', 'Watched Date', 'Date'].map(col);
+        return rows.map((x) => ({ kind: 'film', title: x[n], creator: '', year: Number(x[y]) || null, rating: Number(x[r]) || null, pages: null, date: (wd >= 0 && x[wd]) || x[d] || null }));
+      }
+      throw new Error('This doesn’t look like a Goodreads or Letterboxd export.');
+    }
+
+    function render(items: Item[]) {
+      if (!items.length) { out.innerHTML = ''; return; }
+      document.getElementById('clear')!.hidden = false;
+      const kind = items[0].kind;
+      const noun = kind === 'book' ? 'books' : 'films';
+      const dated = items.filter((i) => i.date && !Number.isNaN(Date.parse(i.date)));
+      const years = [...new Set(dated.map((i) => i.date!.slice(0, 4)))].sort();
+      const perYear = years.map((y) => ({ y, n: dated.filter((i) => i.date!.startsWith(y)).length, pages: dated.filter((i) => i.date!.startsWith(y)).reduce((s, i) => s + (i.pages ?? 0), 0) }));
+      const maxY = Math.max(1, ...perYear.map((p) => p.n));
+      const rated = items.filter((i) => i.rating);
+      const avg = rated.length ? rated.reduce((s, i) => s + i.rating!, 0) / rated.length : null;
+      const creators = Object.entries(items.reduce<Record<string, number>>((m, i) => (i.creator ? ((m[i.creator] = (m[i.creator] ?? 0) + 1), m) : m), {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      const decades = Object.entries(items.reduce<Record<string, number>>((m, i) => (i.year ? ((m[`${Math.floor(i.year / 10) * 10}s`] = (m[`${Math.floor(i.year / 10) * 10}s`] ?? 0) + 1), m) : m), {})).sort();
+      const thisYear = String(new Date().getFullYear());
+      const goal = store.get<number>(`vellum:goal:${kind}`, kind === 'book' ? 24 : 52);
+      const doneThisYear = perYear.find((p) => p.y === thisYear)?.n ?? 0;
+      // streak: consecutive months up to the latest month with at least one item
+      const months = new Set(dated.map((i) => i.date!.slice(0, 7)));
+      let streak = 0;
+      if (months.size) {
+        const latest = [...months].sort().pop()!;
+        const d = new Date(`${latest}-01T12:00:00`);
+        while (months.has(d.toISOString().slice(0, 7))) { streak++; d.setMonth(d.getMonth() - 1); }
+      }
+      out.innerHTML = `
+        <div class="card chart-card"><h2>${items.length} ${noun}</h2>
+          <p class="takeaway">${avg ? `Average rating ${avg.toFixed(2)} over ${rated.length} rated ${noun}. ` : ''}${dated.length ? `${dated.length} have a date: ${years[0]}–${years[years.length - 1]}.` : 'No dates in this export.'}${kind === 'book' ? ` ${items.reduce((s, i) => s + (i.pages ?? 0), 0).toLocaleString()} pages in total.` : ''}</p></div>
+        ${perYear.length ? `<div class="card chart-card"><h2>${noun[0].toUpperCase() + noun.slice(1)} per year</h2><div class="hist">${perYear.map((p) => `<div><span class="tabular">${p.n}</span><i style="height:${(p.n / maxY) * 140}px"></i>${p.y}</div>`).join('')}</div>${kind === 'book' ? `<p class="muted">Pages per year: ${perYear.map((p) => `${p.y}: ${p.pages.toLocaleString()}`).join(' · ')}</p>` : ''}</div>` : ''}
+        <div class="card chart-card"><h2>${thisYear} challenge</h2>
+          <p><label>Goal <input type="number" id="goal" value="${goal}" min="1" style="width:5em"> ${noun}</label></p>
+          <div class="bar"><i style="width:${Math.min(100, (100 * doneThisYear) / goal)}%"></i></div>
+          <p class="takeaway">${doneThisYear} of ${goal} so far · ${streak ? `${streak}-month streak` : 'no current streak'}</p></div>
+        ${creators.length ? `<div class="card chart-card"><h2>Most read authors</h2><ol>${creators.map(([c, n]) => `<li>${esc(c)} <span class="muted">(${n})</span></li>`).join('')}</ol></div>` : ''}
+        ${decades.length ? `<div class="card chart-card"><h2>By decade ${kind === 'book' ? 'published' : 'released'}</h2><div class="hist">${decades.map(([d, n]) => `<div><span class="tabular">${n}</span><i style="height:${(n / Math.max(...decades.map((x) => x[1]))) * 140}px"></i>${d}</div>`).join('')}</div></div>` : ''}
+        <div class="card chart-card"><h2>Year in review</h2><p><label>Year <select id="ry">${(years.length ? years : [thisYear]).slice().reverse().map((y) => `<option>${y}</option>`).join('')}</select></label> <button class="btn btn-primary" id="card">Make my card</button></p><canvas id="cv" width="1080" height="1350" style="width:min(360px,100%);border-radius:12px" hidden></canvas></div>`;
+      document.getElementById('goal')!.addEventListener('change', (e) => { store.set(`vellum:goal:${kind}`, Number((e.target as HTMLInputElement).value)); render(items); });
+      document.getElementById('card')!.addEventListener('click', () => card(items, (document.getElementById('ry') as HTMLSelectElement).value));
+    }
+
+    function card(items: Item[], year: string) {
+      const list = items.filter((i) => i.date?.startsWith(year));
+      const kind = items[0].kind;
+      const cv = document.getElementById('cv') as HTMLCanvasElement;
+      cv.hidden = false;
+      const g = cv.getContext('2d')!;
+      const css = getComputedStyle(document.documentElement);
+      const bg = css.getPropertyValue('--surface').trim() || '#f7efdc';
+      const fg = css.getPropertyValue('--text').trim() || '#2b1d12';
+      const ac = css.getPropertyValue('--accent').trim() || '#7a1f1f';
+      g.fillStyle = bg; g.fillRect(0, 0, 1080, 1350);
+      g.strokeStyle = ac; g.lineWidth = 6; g.strokeRect(40, 40, 1000, 1270);
+      g.fillStyle = ac; g.font = '600 44px Georgia, serif'; g.textAlign = 'center';
+      g.fillText(`MY ${year} IN ${kind === 'book' ? 'BOOKS' : 'FILMS'}`, 540, 160);
+      g.fillStyle = fg; g.font = '800 260px Georgia, serif'; g.fillText(String(list.length), 540, 470);
+      g.font = '400 48px Georgia, serif'; g.fillText(kind === 'book' ? 'books finished' : 'films watched', 540, 540);
+      if (kind === 'book') { g.fillText(`${list.reduce((s, i) => s + (i.pages ?? 0), 0).toLocaleString()} pages`, 540, 620); }
+      const top = list.filter((i) => i.rating).sort((a, b) => b.rating! - a.rating!).slice(0, 5);
+      g.font = '600 40px Georgia, serif'; g.fillStyle = ac; g.fillText('Top rated', 540, 740);
+      g.fillStyle = fg; g.font = '400 38px Georgia, serif';
+      top.forEach((i, k) => g.fillText(`${'★'.repeat(Math.round(i.rating!))}  ${i.title.slice(0, 34)}`, 540, 810 + k * 66));
+      if (!top.length) g.fillText('(no ratings this year)', 540, 810);
+      g.font = '400 30px Georgia, serif'; g.fillStyle = ac; g.fillText('krish2248.github.io/Vellum-Codex', 540, 1260);
+      cv.toBlob(async (blob) => {
+        if (!blob) return;
+        const file = new File([blob], `my-${year}-in-${kind}s.png`, { type: 'image/png' });
+        if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] }).catch(() => {});
+        else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+      });
+    }
+
+    async function loadFile(f: File) {
+      try {
+        const items = toItems(await f.text());
+        store.set('vellum:import', items.slice(0, 5000));
+        toast(`Imported ${items.length} ${items[0]?.kind === 'film' ? 'films' : 'books'}`);
+        render(items);
+      } catch (e) { toast((e as Error).message, 4000); }
+    }
+    const drop = document.getElementById('drop')!;
+    (document.getElementById('file') as HTMLInputElement).addEventListener('change', (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void loadFile(f); });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer?.files[0]; if (f) void loadFile(f); });
+    document.getElementById('sample')!.addEventListener('click', () => {
+      const y = new Date().getFullYear();
+      const csv = `Book Id,Title,Author,My Rating,Number of Pages,Original Publication Year,Date Read,Exclusive Shelf\n1,The Hobbit,J. R. R. Tolkien,5,310,1937,${y}/01/14,read\n2,Dune,Frank Herbert,4,412,1965,${y}/02/20,read\n3,"Piranesi",Susanna Clarke,5,272,2020,${y}/03/09,read\n4,Klara and the Sun,Kazuo Ishiguro,4,303,2021,${y - 1}/11/02,read\n5,The Remains of the Day,Kazuo Ishiguro,5,245,1989,${y - 1}/08/15,read\n6,Project Hail Mary,Andy Weir,4,476,2021,,to-read`;
+      void loadFile(new File([csv], 'sample.csv'));
+    });
+    document.getElementById('clear')!.addEventListener('click', () => { localStorage.removeItem('vellum:import'); out.innerHTML = ''; document.getElementById('clear')!.hidden = true; });
+    const saved = store.get<Item[]>('vellum:import', []);
+    if (saved.length) render(saved);
+  </script>
+</Base>

@@ -1,0 +1,114 @@
+---
+import Base from '../layouts/Base.astro';
+import { books, url, cover, ink, fallbackColor, genres, yearLabel } from '../lib/books';
+const sorted = [...books].sort((a, b) => a.author.localeCompare(b.author));
+const H = (p: number | null) => Math.round(150 + Math.min(1, (p ?? 300) / 900) * 80);
+const W = (p: number | null) => Math.round(22 + Math.min(1, (p ?? 300) / 1000) * 26);
+const totalPages = books.reduce((s, b) => s + (b.pages ?? 0), 0);
+---
+<Base title={`Vellum Codex — a library of ${books.length} books`} description={`Krish's bookshelf: ${books.length} books from ${new Set(books.map((b) => b.author)).size} authors, from Homer to 2024 — with stats and a tool to build your own shelf from Goodreads.`} active="Library">
+  <p class="muted">The library of Krish Soni</p>
+  <h1>{books.length} books, one shelf.</h1>
+  <p class="lede">From Homer to 2024: {new Set(books.map((b) => b.author)).size} authors, {genres.length} genres and about {(Math.round(totalPages / 1000) * 1000).toLocaleString('en')} pages. Pull a book off the shelf to read about it.</p>
+  <form class="card toolbar" id="filters">
+    <label>Search <input name="q" placeholder="Title or author" /></label>
+    <label>Genre <select name="genre"><option value="">All genres</option>{genres.map((g) => <option>{g}</option>)}</select></label>
+    <label>Sort <select name="sort"><option value="author">Author</option><option value="title">Title</option><option value="year">Year published</option><option value="pages">Length</option><option value="genre">Genre</option></select></label>
+    <label>Show <select name="mine"><option value="">All books</option><option value="fav">My favourites ♥</option><option value="read">Marked read ✓</option></select></label>
+    <div class="views row" role="group" aria-label="View"><button type="button" class="btn btn-sm" data-view="shelf" aria-pressed="true">Shelf</button><button type="button" class="btn btn-sm" data-view="grid" aria-pressed="false">Covers</button></div>
+  </form>
+  <p class="muted" aria-live="polite"><span id="shown">{books.length}</span> of {books.length}</p>
+  <div id="shelf-view" class="shelves" aria-label="Bookshelf">
+    <div class="shelf" id="shelf">
+      {sorted.map((b) => (
+        <a class="spine" href={url(`book/${b.id}/`)} title={`${b.title} — ${b.author}`} style={`--c:${b.color ?? fallbackColor(b.id)};--ink:${ink(b.color ?? fallbackColor(b.id))};--h:${H(b.pages)}px;--w:${W(b.pages)}px`}
+          data-id={b.id} data-title={b.title} data-author={b.author} data-genre={b.genre} data-year={b.year ?? 99999} data-pages={b.pages ?? 0} data-search={`${b.title} ${b.author}`.toLowerCase()}>
+          <span class="body" style={`view-transition-name:book-${b.id}`}><span>{b.title}</span></span>
+        </a>
+      ))}
+    </div>
+  </div>
+  <div id="grid-view" class="covers" hidden>
+    {sorted.map((b) => (
+      <div class="book" data-id={b.id} data-title={b.title} data-author={b.author} data-genre={b.genre} data-year={b.year ?? 99999} data-pages={b.pages ?? 0} data-search={`${b.title} ${b.author}`.toLowerCase()}>
+        <a href={url(`book/${b.id}/`)} class="cover" style={`--c:${b.color ?? fallbackColor(b.id)};--ink:${ink(b.color ?? fallbackColor(b.id))}`}>
+          {cover(b) ? <img src={cover(b, 'M')} alt={`Cover of ${b.title}`} loading="lazy" decoding="async" width="180" height="270" /> : <span class="type"><b>{b.title}</b><small>{b.author}</small></span>}
+        </a>
+        <b class="t">{b.title}</b>
+        <small>{b.author} · {yearLabel(b.year)}</small>
+        <div class="marks"><button class="mark-btn" data-mark="fav" aria-pressed="false" aria-label={`Favourite: ${b.title}`}>♡</button><button class="mark-btn" data-mark="read" aria-pressed="false" aria-label={`Mark read: ${b.title}`}>✓</button></div>
+      </div>
+    ))}
+  </div>
+  <script>
+    import { store } from '../kit/kit';
+    // Visitor marks: IDs + event delegation (titles with apostrophes used to break inline onclick strings).
+    type Marks = { fav: string[]; read: string[] };
+    const marks = store.get<Marks>('vellum:marks', { fav: [], read: [] });
+    const form = document.getElementById('filters') as HTMLFormElement;
+    const shelf = document.getElementById('shelf')!;
+    const grid = document.getElementById('grid-view')!;
+    const paintMarks = () =>
+      grid.querySelectorAll<HTMLElement>('.book').forEach((el) => {
+        const id = el.dataset.id!;
+        const fav = marks.fav.includes(id);
+        const fb = el.querySelector<HTMLButtonElement>('[data-mark="fav"]')!;
+        fb.setAttribute('aria-pressed', String(fav));
+        fb.textContent = fav ? '♥' : '♡';
+        el.querySelector('[data-mark="read"]')!.setAttribute('aria-pressed', String(marks.read.includes(id)));
+      });
+    grid.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-mark]');
+      if (!btn) return;
+      const id = btn.closest<HTMLElement>('.book')!.dataset.id!;
+      const k = btn.dataset.mark as keyof Marks;
+      marks[k] = marks[k].includes(id) ? marks[k].filter((x) => x !== id) : [...marks[k], id];
+      store.set('vellum:marks', marks);
+      paintMarks();
+      apply();
+    });
+    const apply = () => {
+      const f = new FormData(form);
+      const q = String(f.get('q') ?? '').toLowerCase().trim();
+      const g = String(f.get('genre') ?? '');
+      const mine = String(f.get('mine') ?? '');
+      const sort = String(f.get('sort'));
+      let shown = 0;
+      for (const container of [shelf, grid]) {
+        const items = [...container.children] as HTMLElement[];
+        const before = new Map(items.map((c) => [c, c.getBoundingClientRect()]));
+        items.forEach((el) => {
+          const id = el.dataset.id!;
+          const ok = (!q || el.dataset.search!.includes(q)) && (!g || el.dataset.genre === g) && (!mine || marks[mine as keyof Marks].includes(id));
+          el.hidden = !ok;
+          if (ok && container === shelf) shown++;
+        });
+        const key = (el: HTMLElement) => (sort === 'year' || sort === 'pages' ? Number(el.dataset[sort]) : el.dataset[sort] ?? '');
+        items.sort((a, b) => { const x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0; }).forEach((el) => container.append(el));
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) for (const [el, r] of before) {
+          if (el.hidden) continue;
+          const n = el.getBoundingClientRect();
+          if (r.width && (r.left !== n.left || r.top !== n.top)) el.animate([{ transform: `translate(${r.left - n.left}px, ${r.top - n.top}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.3,1)' });
+        }
+      }
+      document.getElementById('shown')!.textContent = String(shown);
+    };
+    form.addEventListener('input', apply);
+    form.addEventListener('submit', (e) => e.preventDefault());
+    document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const v = b.dataset.view!;
+        store.set('vellum:view', v);
+        setView(v);
+      }),
+    );
+    const setView = (v: string) => {
+      document.querySelectorAll('[data-view]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.view === v)));
+      document.getElementById('shelf-view')!.hidden = v !== 'shelf';
+      grid.hidden = v !== 'grid';
+    };
+    setView(store.get('vellum:view', 'shelf'));
+    paintMarks();
+    apply();
+  </script>
+</Base>

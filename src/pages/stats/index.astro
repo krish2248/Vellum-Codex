@@ -1,0 +1,73 @@
+---
+import Base from '../../layouts/Base.astro';
+import { books, url, yearLabel } from '../../lib/books';
+const PALETTE = ['#7a1f1f', '#1f4a7a', '#2f5e2a', '#8a5a00', '#5b2a7a', '#1f6b6b', '#a3471a', '#3a3a6b', '#6b6b1f', '#7a1f5b', '#2a2a2a', '#4f6b8a', '#8a2f2f', '#2f8a5e'];
+const byGenre = Object.entries(books.reduce<Record<string, number>>((m, b) => ((m[b.genre] = (m[b.genre] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
+let acc = 0;
+const total = books.length;
+const arcs = byGenre.map(([g, n], i) => {
+  const a0 = (acc / total) * Math.PI * 2 - Math.PI / 2;
+  acc += n;
+  const a1 = (acc / total) * Math.PI * 2 - Math.PI / 2;
+  const R = 90, r = 52, cx = 100, cy = 100;
+  const p = (a: number, rad: number) => `${(cx + Math.cos(a) * rad).toFixed(2)} ${(cy + Math.sin(a) * rad).toFixed(2)}`;
+  const large = a1 - a0 > Math.PI ? 1 : 0;
+  return { g, n, color: PALETTE[i % PALETTE.length], d: `M${p(a0, R)} A${R} ${R} 0 ${large} 1 ${p(a1, R)} L${p(a1, r)} A${r} ${r} 0 ${large} 0 ${p(a0, r)} Z` };
+});
+const byCountry = Object.entries(books.reduce<Record<string, number>>((m, b) => (b.country ? ((m[b.country] = (m[b.country] ?? 0) + 1), m) : m), {})).sort((a, b) => b[1] - a[1]);
+const maxC = Math.max(...byCountry.map(([, n]) => n));
+const era = (y: number) => (y < 1500 ? 'Antiquity' : y < 1800 ? '1500–1799' : y < 1900 ? '1800s' : y < 1950 ? '1900–49' : y < 2000 ? '1950–99' : y < 2010 ? '2000s' : y < 2020 ? '2010s' : '2020s');
+const ERAS = ['Antiquity', '1500–1799', '1800s', '1900–49', '1950–99', '2000s', '2010s', '2020s'];
+const dated = books.filter((b) => b.year !== null);
+const byEra = ERAS.map((e) => ({ e, n: dated.filter((b) => era(b.year!) === e).length }));
+const maxE = Math.max(...byEra.map((x) => x.n));
+const classics = dated.filter((b) => b.year! < 1950).length;
+const withPages = books.filter((b) => b.pages);
+const longest = [...withPages].sort((a, b) => b.pages! - a.pages!)[0];
+const shortest = [...withPages].sort((a, b) => a.pages! - b.pages!)[0];
+const oldest = [...dated].sort((a, b) => a.year! - b.year!)[0];
+const newest = [...dated].sort((a, b) => b.year! - a.year!)[0];
+const PB = [[0, 200], [200, 400], [400, 600], [600, 900], [900, 5000]] as const;
+const byLen = PB.map(([a, b]) => ({ label: b > 1000 ? `${a}+` : `${a}–${b}`, n: withPages.filter((x) => x.pages! >= a && x.pages! < b).length }));
+const maxL = Math.max(...byLen.map((x) => x.n));
+const avgPagesByGenre = byGenre.map(([g]) => { const xs = withPages.filter((b) => b.genre === g); return { g, n: xs.length, avg: xs.length ? xs.reduce((s, b) => s + b.pages!, 0) / xs.length : 0 }; }).filter((x) => x.n >= 3).sort((a, b) => b.avg - a.avg);
+const hasDates = books.some((b) => b.dateRead);
+---
+<Base title="Reading stats — genres, author countries, eras and lengths" description={`What ${books.length} books say about a reader: genre mix, where the authors come from, when the books were written and how long they are.`} active="Stats">
+  <h1>The shelf, in numbers</h1>
+  <p class="lede">Built from {books.length} books. Publication years are original first editions; page counts come from Open Library and vary by edition, so treat them as approximate.</p>
+
+  <section class="card chart-card">
+    <h2>Genres</h2>
+    <div class="donut-wrap">
+      <svg viewBox="0 0 200 200" role="img" aria-label={`Genre mix: ${byGenre.map(([g, n]) => `${g} ${n}`).join(', ')}`}>{arcs.map((a) => <path d={a.d} fill={a.color}><title>{a.g}: {a.n}</title></path>)}<text x="100" y="96" text-anchor="middle" style="font:700 28px var(--font-display);fill:var(--text)">{total}</text><text x="100" y="118" text-anchor="middle" style="font:12px var(--font-text);fill:var(--text-3)">books</text></svg>
+      <ul class="legend">{arcs.map((a) => <li><i style={`background:${a.color}`}></i>{a.g} <span class="muted">{a.n}</span></li>)}</ul>
+    </div>
+    <p class="takeaway">{byGenre[0][0]} dominates with {byGenre[0][1]} of {total} books ({Math.round((100 * byGenre[0][1]) / total)}%), followed by {byGenre[1][0]} ({byGenre[1][1]}).</p>
+  </section>
+
+  <section class="card chart-card">
+    <h2>Where the authors come from</h2>
+    <div class="tiles">{byCountry.map(([c, n]) => <div class="tile" style={`--k:${n / maxC}`}><b class="tabular">{n}</b>{c}</div>)}</div>
+    <p class="takeaway">{byCountry.length} countries; {byCountry[0][0]} leads with {byCountry[0][1]} books, then {byCountry[1][0]} ({byCountry[1][1]}) and {byCountry[2][0]} ({byCountry[2][1]}).</p>
+  </section>
+
+  <section class="card chart-card">
+    <h2>When they were written</h2>
+    <div class="hist" role="img" aria-label={`Books by era: ${byEra.map((x) => `${x.e} ${x.n}`).join(', ')}`}>{byEra.map((x) => <div><span class="tabular">{x.n}</span><i style={`height:${(x.n / maxE) * 140}px`}></i>{x.e}</div>)}</div>
+    <p class="takeaway">{classics} of {dated.length} dated books ({Math.round((100 * classics) / dated.length)}%) were first published before 1950. Oldest: {oldest.title} ({yearLabel(oldest.year)}); newest: {newest.title} ({yearLabel(newest.year)}).</p>
+  </section>
+
+  <section class="card chart-card">
+    <h2>How long they are</h2>
+    <div class="hist" role="img" aria-label={`Books by length: ${byLen.map((x) => `${x.label} pages ${x.n}`).join(', ')}`}>{byLen.map((x) => <div><span class="tabular">{x.n}</span><i style={`height:${(x.n / maxL) * 140}px`}></i>{x.label} pp</div>)}</div>
+    <p class="takeaway">Longest: <a href={url(`book/${longest.id}/`)}>{longest.title}</a> (~{longest.pages} pp). Shortest: <a href={url(`book/${shortest.id}/`)}>{shortest.title}</a> (~{shortest.pages} pp). Based on {withPages.length} books with a page count.</p>
+    <div class="bars">{avgPagesByGenre.map((x) => <div class="bar-row"><span>{x.g}</span><div class="bar"><i style={`width:${(x.avg / avgPagesByGenre[0].avg) * 100}%`}></i></div><b class="tabular">{Math.round(x.avg)}</b></div>)}</div>
+    <p class="muted">Average pages per genre (genres with at least 3 books).</p>
+  </section>
+
+  {!hasDates && <section class="card chart-card">
+    <h2>Reading pace</h2>
+    <p class="takeaway">Books per year, pages per day and a reading streak need the dates each book was read — they aren't recorded yet. Add <code>dateRead</code> to <code>data/books.json</code> (or import a Goodreads export on <a href={url('import/')}>Your shelf</a>) and these charts appear.</p>
+  </section>}
+</Base>

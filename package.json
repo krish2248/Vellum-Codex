@@ -1,0 +1,28 @@
+{
+  "name": "vellum-codex",
+  "version": "2.0.0",
+  "description": "Personal book library with shelf view, stats and Goodreads/Letterboxd import",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "enrich": "node tools/enrich.mjs && node tools/overrides.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/krish2248/Vellum-Codex.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/krish2248/Vellum-Codex/issues"
+  },
+  "homepage": "https://github.com/krish2248/Vellum-Codex#readme",
+  "dependencies": {
+    "astro": "^7.3.8"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6"
+  },
+  "private": true
+}

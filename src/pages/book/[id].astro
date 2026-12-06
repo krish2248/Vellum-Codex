@@ -1,0 +1,49 @@
+---
+import Base from '../../layouts/Base.astro';
+import { books, url, cover, ink, fallbackColor, yearLabel } from '../../lib/books';
+export function getStaticPaths() {
+  return books.map((b) => ({ params: { id: b.id } }));
+}
+const b = books.find((x) => x.id === Astro.params.id)!;
+const sameAuthor = books.filter((x) => x.author === b.author && x.id !== b.id);
+const sameGenre = books.filter((x) => x.genre === b.genre && x.id !== b.id && x.author !== b.author).sort((x, y) => Math.abs((x.year ?? 0) - (b.year ?? 0)) - Math.abs((y.year ?? 0) - (b.year ?? 0)));
+const similar = [...sameAuthor, ...sameGenre].slice(0, 6);
+const c = b.color ?? fallbackColor(b.id);
+---
+<Base title={`${b.title} by ${b.author} — Vellum Codex`} description={`${b.title} by ${b.author}${b.year ? ` (${yearLabel(b.year)})` : ''}: ${b.genre}${b.pages ? `, ${b.pages} pages` : ''}. From Krish's library.`} active="Library">
+  <p><a href={url('')}>← Back to the shelf</a></p>
+  <article class="detail">
+    <div class="cover" style={`--c:${c};--ink:${ink(c)};view-transition-name:book-${b.id}`}>
+      {cover(b) ? <img src={cover(b, 'L')} alt={`Cover of ${b.title}`} width="320" height="480" /> : <span class="type"><b>{b.title}</b><small>{b.author}</small></span>}
+    </div>
+    <div>
+      <p class="muted">{b.genre}</p>
+      <h1>{b.title}</h1>
+      <p class="lede">{b.author}</p>
+      <dl class="spec">
+        <dt>First published</dt><dd>{yearLabel(b.year)}</dd>
+        {b.pages && <><dt>Length</dt><dd>about {b.pages} pages</dd></>}
+        {b.country && <><dt>Author's country</dt><dd>{b.country}</dd></>}
+        {b.isbn && <><dt>ISBN</dt><dd class="tabular">{b.isbn}</dd></>}
+        {b.rating !== null && <><dt>My rating</dt><dd>{'★'.repeat(b.rating)}</dd></>}
+        {b.dateRead && <><dt>Read</dt><dd>{b.dateRead}</dd></>}
+      </dl>
+      {b.notes && <p>{b.notes}</p>}
+      {b.quotes.length > 0 && <blockquote>{b.quotes[0]}</blockquote>}
+      <p class="row">
+        {b.olKey && <a class="btn" href={`https://openlibrary.org${b.olKey}`} rel="noopener">Open Library</a>}
+        <a class="btn" href={`https://www.goodreads.com/search?q=${encodeURIComponent(`${b.title} ${b.author}`)}`} rel="noopener">Goodreads</a>
+        {b.affiliateUrl && <a class="btn affiliate" href={b.affiliateUrl} rel="sponsored noopener">Buy (affiliate link)</a>}
+      </p>
+      {similar.length > 0 && <>
+        <h2>Similar on my shelf</h2>
+        <div class="similar">{similar.map((s) => (
+          <a class="book" href={url(`book/${s.id}/`)}>
+            <span class="cover" style={`--c:${s.color ?? fallbackColor(s.id)};--ink:${ink(s.color ?? fallbackColor(s.id))}`}>{cover(s) ? <img src={cover(s, 'M')} alt="" loading="lazy" width="110" height="165" /> : <span class="type"><b>{s.title}</b></span>}</span>
+            <small>{s.title}</small>
+          </a>
+        ))}</div>
+      </>}
+    </div>
+  </article>
+</Base>
