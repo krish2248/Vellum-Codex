@@ -1,6 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { books, url, cover, ink, fallbackColor, yearLabel } from '../../lib/books';
+import { books, url, cover, ink, spineColors, fallbackColor, yearLabel } from '../../lib/books';
 export function getStaticPaths() {
   return books.map((b) => ({ params: { id: b.id } }));
 }
@@ -13,7 +13,7 @@ const c = b.color ?? fallbackColor(b.id);
 <Base title={`${b.title} by ${b.author} — Vellum Codex`} description={`${b.title} by ${b.author}${b.year ? ` (${yearLabel(b.year)})` : ''}: ${b.genre}${b.pages ? `, ${b.pages} pages` : ''}. From Krish's library.`} active="Library">
   <p><a href={url('')}>← Back to the shelf</a></p>
   <article class="detail">
-    <div class="cover" style={`--c:${c};--ink:${ink(c)};view-transition-name:book-${b.id}`}>
+    <div class="cover" style={`--c:${spineColors(c).c};--ink:${spineColors(c).ink};view-transition-name:book-${b.id}`}>
       {cover(b) ? <img src={cover(b, 'L')} alt={`Cover of ${b.title}`} width="320" height="480" /> : <span class="type"><b>{b.title}</b><small>{b.author}</small></span>}
     </div>
     <div>
@@ -39,7 +39,7 @@ const c = b.color ?? fallbackColor(b.id);
         <h2>Similar on my shelf</h2>
         <div class="similar">{similar.map((s) => (
           <a class="book" href={url(`book/${s.id}/`)}>
-            <span class="cover" style={`--c:${s.color ?? fallbackColor(s.id)};--ink:${ink(s.color ?? fallbackColor(s.id))}`}>{cover(s) ? <img src={cover(s, 'M')} alt="" loading="lazy" width="110" height="165" /> : <span class="type"><b>{s.title}</b></span>}</span>
+            <span class="cover" style={`--c:${spineColors(s.color ?? fallbackColor(s.id)).c};--ink:${spineColors(s.color ?? fallbackColor(s.id)).ink}`}>{cover(s) ? <img src={cover(s, 'M')} alt="" loading="lazy" width="110" height="165" /> : <span class="type"><b>{s.title}</b></span>}</span>
             <small>{s.title}</small>
           </a>
         ))}</div>

@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import { books, url, cover, ink, fallbackColor, genres, yearLabel } from '../lib/books';
+import { books, url, cover, ink, spineColors, fallbackColor, genres, yearLabel } from '../lib/books';
 const sorted = [...books].sort((a, b) => a.author.localeCompare(b.author));
 const H = (p: number | null) => Math.round(150 + Math.min(1, (p ?? 300) / 900) * 80);
 const W = (p: number | null) => Math.round(22 + Math.min(1, (p ?? 300) / 1000) * 26);
@@ -21,7 +21,7 @@ const totalPages = books.reduce((s, b) => s + (b.pages ?? 0), 0);
   <div id="shelf-view" class="shelves" aria-label="Bookshelf">
     <div class="shelf" id="shelf">
       {sorted.map((b) => (
-        <a class="spine" href={url(`book/${b.id}/`)} title={`${b.title} — ${b.author}`} style={`--c:${b.color ?? fallbackColor(b.id)};--ink:${ink(b.color ?? fallbackColor(b.id))};--h:${H(b.pages)}px;--w:${W(b.pages)}px`}
+        <a class="spine" href={url(`book/${b.id}/`)} title={`${b.title} — ${b.author}`} style={`--c:${spineColors(b.color ?? fallbackColor(b.id)).c};--ink:${spineColors(b.color ?? fallbackColor(b.id)).ink};--h:${H(b.pages)}px;--w:${W(b.pages)}px`}
           data-id={b.id} data-title={b.title} data-author={b.author} data-genre={b.genre} data-year={b.year ?? 99999} data-pages={b.pages ?? 0} data-search={`${b.title} ${b.author}`.toLowerCase()}>
           <span class="body" style={`view-transition-name:book-${b.id}`}><span>{b.title}</span></span>
         </a>
@@ -31,7 +31,7 @@ const totalPages = books.reduce((s, b) => s + (b.pages ?? 0), 0);
   <div id="grid-view" class="covers" hidden>
     {sorted.map((b) => (
       <div class="book" data-id={b.id} data-title={b.title} data-author={b.author} data-genre={b.genre} data-year={b.year ?? 99999} data-pages={b.pages ?? 0} data-search={`${b.title} ${b.author}`.toLowerCase()}>
-        <a href={url(`book/${b.id}/`)} class="cover" style={`--c:${b.color ?? fallbackColor(b.id)};--ink:${ink(b.color ?? fallbackColor(b.id))}`}>
+        <a href={url(`book/${b.id}/`)} class="cover" style={`--c:${spineColors(b.color ?? fallbackColor(b.id)).c};--ink:${spineColors(b.color ?? fallbackColor(b.id)).ink}`}>
           {cover(b) ? <img src={cover(b, 'M')} alt={`Cover of ${b.title}`} loading="lazy" decoding="async" width="180" height="270" /> : <span class="type"><b>{b.title}</b><small>{b.author}</small></span>}
         </a>
         <b class="t">{b.title}</b>
