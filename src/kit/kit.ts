@@ -3,12 +3,10 @@
 // All games are served from krish2248.github.io, so localStorage is shared.
 
 export const HUB_URL = 'https://krish2248.github.io/arcade/';
-export type HubTheme = 'light' | 'neon' | 'paper' | 'terminal';
+export type HubTheme = 'dark' | 'light';
 export const HUB_THEMES: { id: string; label: string }[] = [
+  { id: 'dark', label: 'Dark' },
   { id: 'light', label: 'Light' },
-  { id: 'neon', label: 'Neon' },
-  { id: 'paper', label: 'Paper' },
-  { id: 'terminal', label: 'Terminal' },
 ];
 
 const THEME_KEY = 'arcade:theme';
@@ -40,19 +38,19 @@ export const prefersReducedMotion = (): boolean =>
 type ThemeListener = (theme: string) => void;
 const themeListeners = new Set<ThemeListener>();
 
-/** Per-game theme key so a game's own themes (e.g. LCARS) don't leak into other games,
- *  while hub themes stay shared. */
-export function initTheme(gameId: string, fallback = 'neon'): string {
-  const own = store.get<string | null>(`${gameId}:theme`, null);
-  const theme = own ?? store.get<string>(THEME_KEY, fallback);
+const ownKey = (gameId: string) => (gameId === 'arcade' ? THEME_KEY : `${gameId}:theme2`);
+
+/** Applies the saved theme if this site still offers it, otherwise the fallback. */
+export function initTheme(gameId: string, fallback = 'dark', allowed: string[] = HUB_THEMES.map((t) => t.id)): string {
+  const own = store.get<string | null>(ownKey(gameId), null);
+  const theme = own && allowed.includes(own) ? own : fallback;
   document.documentElement.dataset.theme = theme;
   return theme;
 }
 
 export function setTheme(gameId: string, theme: string): void {
   document.documentElement.dataset.theme = theme;
-  store.set(`${gameId}:theme`, theme);
-  if (HUB_THEMES.some((t) => t.id === theme)) store.set(THEME_KEY, theme);
+  store.set(ownKey(gameId), theme);
   themeListeners.forEach((fn) => fn(theme));
 }
 
@@ -174,22 +172,25 @@ export function toast(message: string, ms = 2400): void {
 export interface HubBarOpts {
   gameId: string;
   title: string;
-  extraThemes?: { id: string; label: string }[];
+  /** Themes in the picker (default: the hub's Dark and Light). One theme hides the picker. */
+  themes?: { id: string; label: string }[];
+  /** Where the title links. Default: the arcade. Sites that aren't games link to their own home. */
+  home?: string;
   onSettings?: () => void;
 }
 
 export function mountHubBar(target: HTMLElement, opts: HubBarOpts): HTMLElement {
   const bar = document.createElement('header');
   bar.className = 'hubbar';
-  const themes = [...(opts.extraThemes ?? []), ...HUB_THEMES];
+  const themes = opts.themes ?? HUB_THEMES;
   bar.innerHTML = `
-    <a class="brand" href="${HUB_URL}" title="Back to Krish's Arcade">
+    ${opts.home ? `<a class="brand" href="${opts.home}">${opts.title}</a>` : `<a class="brand" href="${HUB_URL}" title="Back to Krish's Arcade">
       <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="12.5" r="1.6" fill="currentColor"/><path d="M15 11h4M17 9v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       Arcade <small>/ ${opts.title}</small>
-    </a>
+    </a>`}
     <span class="spacer"></span>
-    <label class="sr-only" for="hub-theme">Theme</label>
-    <select id="hub-theme">${themes.map((t) => `<option value="${t.id}">${t.label}</option>`).join('')}</select>
+    <label class="sr-only" for="hub-theme"${themes.length < 2 ? ' hidden' : ''}>Theme</label>
+    <select id="hub-theme"${themes.length < 2 ? ' hidden' : ''}>${themes.map((t) => `<option value="${t.id}">${t.label}</option>`).join('')}</select>
     <button class="btn btn-ghost btn-icon" id="hub-mute" aria-pressed="false" title="Mute (M)"></button>
     ${opts.onSettings ? '<button class="btn btn-ghost btn-icon" id="hub-settings" aria-label="Settings" title="Settings"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.4h-4L10.6 6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7 7 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></button>' : ''}
   `;

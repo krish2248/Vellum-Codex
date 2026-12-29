@@ -1,21 +1,10 @@
 @view-transition { navigation: auto; }
-[data-theme='vellum'] {
-  --bg: #efe4cc; --bg-2: #e6d8ba; --surface: #f7efdc; --surface-2: #eadcc0; --text: #2b1d12; --text-2: #4f3a26; --text-3: #6d5640;
-  --line: #ccb68f; --accent: #7a1f1f; --accent-2: #1f4a7a; --accent-ink: #fbf3e2; --good: #2f5e2a; --bad: #7a1f1f;
-  --font-display: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif; --font-text: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-  --shelf: #6b4423; --shelf-2: #4a2e17; --wall: #d9c7a3; color-scheme: light;
-}
-[data-theme='vellum'] body { background-image: radial-gradient(ellipse at top, rgb(255 255 255 / 0.5), transparent 60%), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='0.75' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 0.4 0 0 0 0 0.3 0 0 0 0 0.15 0 0 0 0.08 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 [data-theme='midnight'] {
   --bg: #120d0a; --bg-2: #1a130e; --surface: #21180f; --surface-2: #2b1f14; --text: #f1e6d2; --text-2: #d2bfa0; --text-3: #a08a6c;
   --line: #3b2b1c; --accent: #e8b25c; --accent-2: #c76b3a; --accent-ink: #1a1208; --good: #9bd38a; --bad: #e98a7a;
   --font-display: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif; --shelf: #3b2614; --shelf-2: #24170b; --wall: #1a120b; color-scheme: dark;
 }
 [data-theme='midnight'] body { background: radial-gradient(ellipse at 20% 0%, rgb(232 178 92 / 0.16), transparent 50%), var(--bg); }
-[data-theme='cinema'] {
-  --bg: #0b0b0d; --bg-2: #131317; --surface: #17171c; --surface-2: #202027; --text: #f2f2f2; --text-2: #c9c9d1; --text-3: #8f8f9a;
-  --line: #2b2b33; --accent: #e50914; --accent-2: #f5c518; --accent-ink: #fff; --shelf: #2b2b33; --shelf-2: #151519; --wall: #0b0b0d; color-scheme: dark;
-}
 :root { --shelf: #6b4423; --shelf-2: #4a2e17; --wall: var(--bg-2); }
 main { width: min(1200px, 100%); margin: 0 auto; padding: var(--space-5) var(--space-4) var(--space-7); }
 .site-nav { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); overflow-x: auto; }
@@ -95,4 +84,22 @@ h1 { font-size: var(--step-4); letter-spacing: -0.01em; }
   .covers { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   .legend { columns: 1; }
   .bar-row { grid-template-columns: 110px 1fr 3em; }
+}
+
+/* The jazz button is the only sound here. */
+#hub-mute { display: none; }
+.music { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-pill); background: none; color: var(--text-2); font: 600 var(--step-0) var(--font-text); cursor: pointer; }
+.music[aria-pressed='false'] { color: var(--text-3); text-decoration: line-through; }
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.eq i { width: 3px; height: 4px; background: currentColor; }
+.music.playing { color: var(--accent); border-color: var(--accent); }
+.music.playing .eq i { height: 14px; transform-origin: bottom; animation: eq 1.1s ease-in-out infinite alternate; }
+.music.playing .eq i:nth-child(2) { animation-duration: 0.8s; } .music.playing .eq i:nth-child(3) { animation-duration: 1.4s; }
+@keyframes eq { from { transform: scaleY(0.25); } }
+@media (prefers-reduced-motion: reduce) { .music.playing .eq i { animation: none; } }
+.site-nav .logo { gap: 0.25em; }
+@media (max-width: 640px) {
+  .site-nav { padding-inline: var(--space-2); gap: 0; }
+  .site-nav .logo { display: none; } /* the bar above already shows the name */
+  .music { margin-left: auto; }
 }

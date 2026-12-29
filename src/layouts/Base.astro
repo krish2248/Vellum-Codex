@@ -2,18 +2,18 @@
 import '../kit/arcade.css';
 import '../styles/site.css';
 import { url } from '../lib/books';
-interface Props { title: string; description: string; active?: string; theme?: string }
-const { title, description, active, theme } = Astro.props;
-const nav = [['', 'Library'], ['stats/', 'Stats'], ['import/', 'Your shelf'], ['movies/', 'Movies']];
+interface Props { title: string; description: string; active?: string; }
+const { title, description, active } = Astro.props;
+const nav = [['', 'Library'], ['stats/', 'Stats'], ['import/', 'Your shelf']];
 ---
 <!doctype html>
-<html lang="en" data-theme={theme ?? 'vellum'}>
+<html lang="en" data-theme="midnight">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#efe4cc" />
+    <meta name="theme-color" content="#120d0a" />
     <link rel="icon" href={url('favicon.svg')} type="image/svg+xml" />
     <link rel="preconnect" href="https://covers.openlibrary.org" />
     <meta property="og:title" content={title} />
@@ -24,25 +24,30 @@ const nav = [['', 'Library'], ['stats/', 'Stats'], ['import/', 'Your shelf'], ['
       addEventListener('pagereveal', quiet);
       addEventListener('pageswap', quiet);
     </script>
-    <script is:inline define:vars={{ forced: theme ?? null }}>try{if(forced){document.documentElement.dataset.forced='1'}else{var t=JSON.parse(localStorage.getItem('vellum:theme')||'null');if(t)document.documentElement.dataset.theme=t}}catch(e){}</script>
+    <script is:inline>try{var t=JSON.parse(localStorage.getItem('vellum:theme2')||'null');if(['midnight','light'].indexOf(t)>=0)document.documentElement.dataset.theme=t}catch(e){}</script>
   </head>
   <body>
     <div id="app">
       <nav class="site-nav" aria-label="Sections">
         <a class="logo" href={url('')}>Vellum <em>Codex</em></a>
         {nav.map(([href, label]) => <a href={url(href)} aria-current={active === label ? 'page' : undefined}>{label}</a>)}
+        <button class="music" id="music" type="button"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>Jazz</button>
       </nav>
       <main id="main"><slot /></main>
       <footer class="foot">
         <span>A reading life, catalogued by <a href="https://github.com/krish2248">Krish Soni</a></span>
         <a href="https://github.com/krish2248/Vellum-Codex">Source</a>
         <span>Book data and covers: <a href="https://openlibrary.org/">Open Library</a></span>
+        <span>Music: <a href="https://opengameart.org/content/jazz-improvisation-looped">Jazz improvisation</a> by Alex McCulloch, CC0</span>
       </footer>
     </div>
     <script>
       import { mountHubBar, initTheme } from '../kit/kit';
-      if (!document.documentElement.dataset.forced) initTheme('vellum', 'vellum');
-      mountHubBar(document.getElementById('app')!, { gameId: 'vellum', title: 'Vellum Codex', extraThemes: [{ id: 'vellum', label: 'Vellum' }, { id: 'midnight', label: 'Midnight library' }, { id: 'cinema', label: 'Cinema' }] });
+      import { mountMusic } from '../lib/music';
+      const themes = [{ id: 'midnight', label: 'Midnight library' }, { id: 'light', label: 'Light' }];
+      initTheme('vellum', 'midnight', themes.map((t) => t.id));
+      mountHubBar(document.getElementById('app')!, { gameId: 'vellum', title: 'Vellum Codex', home: import.meta.env.BASE_URL, themes });
+      mountMusic(document.getElementById('music') as HTMLButtonElement, `${import.meta.env.BASE_URL.replace(/\/$/, '')}/audio/library-jazz.mp3`);
     </script>
   </body>
 </html>
